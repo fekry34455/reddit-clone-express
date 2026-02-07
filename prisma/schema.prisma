@@ -1,0 +1,160 @@
+// Prisma Schema for Reddit Clone
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Model
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String?   // Nullable for OAuth users
+  displayName   String?
+  photoURL      String?
+  provider      String    @default("local") // local, google, etc.
+  providerId    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  communities   Community[]
+  posts         Post[]
+  postVotes     PostVote[]
+  comments      Comment[]
+  commentVotes  CommentVote[]
+  snippets      CommunitySnippet[]
+
+  @@map("users")
+}
+
+// Community Model
+model Community {
+  id              String   @id @default(uuid())
+  name            String   @unique
+  creatorId       String
+  numberOfMembers Int      @default(1)
+  privacyType     String   @default("public") // public, restricted, private
+  imageURL        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  creator         User     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  posts           Post[]
+  snippets        CommunitySnippet[]
+
+  @@index([creatorId])
+  @@map("communities")
+}
+
+// Community Snippet (User membership in communities)
+model CommunitySnippet {
+  id          String   @id @default(uuid())
+  userId      String
+  communityId String
+  isModerator Boolean  @default(false)
+  imageURL    String?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, communityId])
+  @@index([userId])
+  @@index([communityId])
+  @@map("community_snippets")
+}
+
+// Post Model
+model Post {
+  id                 String    @id @default(uuid())
+  title              String
+  body               String    @db.Text
+  communityId        String
+  communityImageURL  String?
+  creatorId          String
+  userDisplayText    String
+  numberOfComments   Int       @default(0)
+  voteStatus         Int       @default(0)
+  imageURL           String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  // Relations
+  creator            User      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  community          Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  votes              PostVote[]
+  comments           Comment[]
+
+  @@index([communityId])
+  @@index([creatorId])
+  @@index([createdAt])
+  @@map("posts")
+}
+
+// Post Vote Model
+model PostVote {
+  id          String   @id @default(uuid())
+  postId      String
+  userId      String
+  communityId String
+  voteValue   Int      // 1 for upvote, -1 for downvote
+  createdAt   DateTime @default(now())
+
+  // Relations
+  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+  @@map("post_votes")
+}
+
+// Comment Model
+model Comment {
+  id              String   @id @default(uuid())
+  postId          String
+  creatorId       String
+  communityId     String
+  text            String   @db.Text
+  voteStatus      Int      @default(0)
+  creatorUsername String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  post            Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  creator         User          @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  votes           CommentVote[]
+
+  @@index([postId])
+  @@index([creatorId])
+  @@index([createdAt])
+  @@map("comments")
+}
+
+// Comment Vote Model
+model CommentVote {
+  id        String   @id @default(uuid())
+  commentId String
+  userId    String
+  voteValue Int      // 1 for upvote, -1 for downvote
+  createdAt DateTime @default(now())
+
+  // Relations
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, userId])
+  @@index([commentId])
+  @@index([userId])
+  @@map("comment_votes")
+}
